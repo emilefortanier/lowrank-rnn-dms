@@ -1,0 +1,10 @@
+# RNN project dependencies
+# NOTE: Install PyTorch separately with CUDA support:
+# conda install pytorch torchvision torchaudio pytorch-cuda=12.1 -c pytorch -c nvidia
+
+numpy
+matplotlib
+seaborn
+pandas
+scikit-learn
+scipy
