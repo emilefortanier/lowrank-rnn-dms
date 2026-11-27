@@ -6,24 +6,21 @@ rule or an input-specific lookup table. The analysis uses the low-rank RNN frame
 (Dubreuil, Valente et al., 2022) to read out and visualise the latent (kappa) dynamics
 that underlie the network's decision.
 
-## Task modes
+## Task
 
-- **`structured`** (main thesis work) — a scalar stimulus `level` is the input (D = 1).
-  Same/different labels use exact match (`same iff s1 == s2`). Training levels, held-out
-  interpolation levels, and out-of-range extrapolation levels are set in `config.py`.
-- **`random`** — the original vocabulary setting, where each symbol is a random vector.
-  Kept functional but separate from the structured code path.
+A scalar stimulus `level` is written directly into a single input channel (D = 1), and
+same/different labels use exact match (`same iff s1 == s2`). Training levels, held-out
+interpolation levels, and out-of-range extrapolation levels are set in `config.py`.
 
 ## Repository layout
 
 ```
 shared/        models (ContinuousRNN, LowRankRNN), losses, plotting helpers
-structured/    D=1 structured-mode task, training, and analysis
+structured/    the D=1 task, training, and analysis
   data.py, train_eval.py, config.py
   training/    training scripts (full-rank pretrain -> SVD -> low-rank)
   analysis/    dynamics core + figures (see below)
   notebooks/   result notebooks (accuracy, manifolds, thesis figures)
-random_encoding/  original random-vocabulary task path
 ```
 
 ### Analysis stack (`structured/analysis/`)
