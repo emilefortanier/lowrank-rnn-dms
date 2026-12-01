@@ -6,12 +6,7 @@ from shared.losses import loss_mse, accuracy_dms
 from .data import sample_batch_dms_structured
 
 
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Structured-input mode (input_mode == "structured").
-# SEPARATE from train_simple/eval_simple by design so the random-mode path is
-# untouched; some intentional duplication is the tradeoff for that isolation.
-# ──────────────────────────────────────────────────────────────────────────────
+#%% evaluation
 def eval_structured(model, levels, dt, timings,
                     same_fraction=0.5, device="cpu", seed=123, batch_size=2000, noise_std_x=0.0):
     """Evaluate structured-mode DMS on trials drawn from `levels` (exact-match labels)."""
@@ -26,6 +21,7 @@ def eval_structured(model, levels, dt, timings,
         return loss_mse(out, y, mask).item(), accuracy_dms(out, y, mask).item()
 
 
+#%% training
 def train_structured(model, train_levels, dt, timings,
                      same_fraction=0.5, device="cpu", seed=0, steps=12000, batch_size=128,
                      lr=1e-3, lr_rec_scale=1.0, use_lr_rec_scale=True, noise_std_x=0.0,
@@ -33,10 +29,10 @@ def train_structured(model, train_levels, dt, timings,
                      early_stop_loss=0.003, early_stop_window=300, val_levels=None,
                      save_best=False, save_path=None, test_levels=None):
     """
-    Structured-mode training (input_mode == "structured"), mirroring train_simple but drawing
-    scalar LEVELS from `train_levels` via sample_batch_dms_structured. `val_levels` = held-out
-    interpolation levels for live generalization tracking. Separate from train_simple by design
-    so the random-mode path is untouched.
+    Train a network on the DMS task, drawing scalar levels from `train_levels`. When
+    `val_levels` is given (the held-out interpolation levels), generalization is tracked
+    during training and, with `save_best`, the best checkpoint is saved by combined
+    training + validation accuracy.
     """
     torch.manual_seed(seed); np.random.seed(seed)
     g = torch.Generator(device="cpu"); g.manual_seed(seed)
@@ -49,8 +45,8 @@ def train_structured(model, train_levels, dt, timings,
         opt = torch.optim.Adam(filter(lambda p: p.requires_grad, model.parameters()), lr=lr)
 
     loss_hist, acc_hist, val_acc_hist = [], [], []
-    best_combined = -1.0    #intitial value
-    model.train(); t_interval = time.time()    # put in training mode
+    best_combined = -1.0
+    model.train(); t_interval = time.time()
     for step in range(steps):
         x, y, mask, _, _ = sample_batch_dms_structured(
             batch_size=batch_size, levels=train_levels, dt=dt, **timings,
@@ -64,7 +60,7 @@ def train_structured(model, train_levels, dt, timings,
         opt.step()
         loss_hist.append(loss.item()); acc_hist.append(acc.item())
 
-        if (step + 1) % print_every == 0:    # printing and keeping track of best performance (now based on mean(training accruacy last "print_every" steps) and val-accuracy")
+        if (step + 1) % print_every == 0:    # periodic logging; track the best checkpoint by mean train + val accuracy
             elapsed = time.time() - t_interval
             if val_levels is not None:
                 _, val_acc = eval_structured(model=model, levels=val_levels, dt=dt, timings=timings,

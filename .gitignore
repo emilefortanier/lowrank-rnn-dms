@@ -34,3 +34,9 @@ Open ideas - things to check.txt
 
 # --- original random-vocabulary path (kept locally, not part of the thesis release) ---
 random_encoding/
+
+# --- rank-3 / unused plots companion (kept locally, not released) ---
+structured/analysis/rank3_dynamics_plots.py
+
+# --- superseded analysis modules (kept locally for reference, not released) ---
+structured/analysis/_deprecated/

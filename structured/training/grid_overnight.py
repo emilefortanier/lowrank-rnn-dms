@@ -1,20 +1,20 @@
 """
-!!! NOTE: this script finds the low and full rank learning rates that work for each non linearity.
-grid_overnight.py — sweep to find which recipes actually train.
+grid_overnight.py — sweep training recipes to find which learning rates train each network.
 
-The full-rank -> SVD -> low-rank pipeline only works for some seed/LR combos, so I
-sweep a grid overnight instead of guessing. Self-contained: reuses the models and the
-train/eval helpers, touches nothing else.
+The full-rank -> SVD -> low-rank pipeline only converges for some combinations of seed and
+learning rate, so rather than guess, this script sweeps a grid and records what works. It
+reuses the models and the train/eval helpers and writes only to its own output folder.
 
-Per seed: nonlinearity (2) x rank (2) x lr_fullrank (4) x lr_scale (3) = 48 low-rank
-runs, built on 8 full-rank pretrains (2 nl x 4 lr_fullrank) that each get reused across
-their 6 rank/lr_scale combinations.
+Per seed: nonlinearity (2) x rank (2) x full-rank learning rate (4) x low-rank LR scale (3)
+= 48 low-rank runs, built on 8 full-rank pretrains (2 nonlinearities x 4 learning rates) that
+are each reused across their 6 rank / LR-scale combinations.
 
-Seeds are the outer loop and it's time-boxed to BUDGET_HOURS, so it does as many as fit.
-The low-rank sweep is gated on the full-rank pretrain: if that didn't learn (train acc
-< FR_MIN_ACC) the SVD seed is useless, so I skip it. Each config is flushed to
-grid_results.csv as it finishes and a restart skips what's done, so a crash or timeout
-never loses work. Output goes to trained models/grid_runs/.
+Seeds are the outer loop and the run is time-boxed to BUDGET_HOURS, so it completes as many as
+fit. The low-rank sweep is gated on the full-rank pretrain: if the full-rank network did not
+learn (training accuracy < FR_MIN_ACC) its SVD initialisation is not useful, so the low-rank
+runs for that seed/LR are skipped. Each result is written to grid_results.csv as it finishes,
+and a restart resumes from what is already recorded, so a crash or timeout loses no work.
+Output goes to trained models/grid_runs/.
 
 Usage:
     python grid_overnight.py            # full sweep
@@ -33,7 +33,7 @@ from structured.train_eval import train_structured, eval_structured
 
 SMOKE = "--smoke" in sys.argv
 
-# ── knobs ─────────────────────────────────────────────────────────────────────
+#%% settings
 BUDGET_HOURS = 8.0
 HIDDEN       = cfg.hidden_size
 D            = 1
@@ -44,9 +44,8 @@ LR_FULLRANK  = [1e-5, 5e-5, 2e-4, 1e-3]  # full-rank learning rates we try (log-
 LR_SCALES    = [0.3, 1.0, 3.0]
 MAX_SEEDS    = 40                         # time box is what actually stops it
 STEPS_FR     = cfg.steps_fullrank         # full-rank pretrain steps
-# GATE: only run the (expensive) low-rank sweep when the full-rank pretrain actually LEARNED
-# (train acc >= this). A chance full-rank => useless SVD seed, so skip it and move to the next
-# seed/LR. This is what lets us scan many seeds cheaply.
+# Only run the low-rank sweep when the full-rank pretrain reached this training accuracy; a
+# full-rank network that stayed at chance gives a useless SVD initialisation, so it is skipped.
 FR_MIN_ACC   = 0.80
 
 if SMOKE:                               # tiny end-to-end sanity check
@@ -65,7 +64,7 @@ FR_DIR   = os.path.join(OUT_DIR, "_fullrank_seeds")
 os.makedirs(FR_DIR, exist_ok=True)
 _sfx     = "_smoke" if SMOKE else ""
 CSV_PATH = os.path.join(OUT_DIR, f"grid_results{_sfx}.csv")     # low-rank results
-FR_CSV   = os.path.join(OUT_DIR, f"fullrank_summary{_sfx}.csv") # full-rank lottery (every seed/LR)
+FR_CSV   = os.path.join(OUT_DIR, f"fullrank_summary{_sfx}.csv") # full-rank result for every seed/LR
 
 FIELDS = ["timestamp", "seed", "nl", "rank", "lr_fullrank", "lr_scale", "stage1_lr",
           "fr_train_acc", "fr_val_acc", "train_acc", "interp_acc", "extrap_acc",
@@ -233,7 +232,7 @@ def main():
                     if fr_key in done_fr:               # pretrained on an earlier run: reuse it or skip
                         learned, fr_tr, fr_val = fr_info[fr_key]
                         if not learned or not pending:
-                            continue                       # chance FR, or all its low-rank already done
+                            continue                       # full-rank did not learn, or its low-rank runs are done
                         model_fr = load_fullrank(nl, seed, lr_fr)
                         if model_fr is None:               # checkpoint gone -> retrain (don't re-log FR)
                             model_fr, fr_tr, fr_val, _ = train_fullrank(nl, seed, lr_fr)

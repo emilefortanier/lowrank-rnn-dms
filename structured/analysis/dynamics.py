@@ -1,14 +1,14 @@
 """
-dynamics.py — reduced (kappa) dynamics of a LowRankRNN, at any rank R.
+dynamics.py — reduced (latent) dynamics of a LowRankRNN, at any rank R.
 
-Works straight from the stored m, n, W_in and the net's nonlinearity (there is no full
-W_rec here). kappa coordinates use the Gram projection, since m_r may not remain orthogonal during training
+Works straight from the stored m, n, W_in and the net's nonlinearity.
+kappa coordinates use the Gram projection, since m_r may not remain orthogonal during training
 ensures that the m_r we visualize are the actual m_r we found during training
 
 layout (models.LowRankRNN):
     net.m, net.n     : (N, R)   W_rec = m @ n.T / N
     net.W_in         : (D, N)   drive I = u @ W_in
-    net.nonlinearity : "tanh" | "softplus"  (read via net_nonlin; phi/phi' in NONLIN_NUMPY)
+    net.nonlinearity : "tanh" | "softplus"
 
 coordinates:
     M = net.m,  G = M.T @ M (gram correction)
@@ -18,9 +18,8 @@ coordinates:
 
 velocity:
     F(x) = -x + M (N_mat.T phi(x)) / N + I        (full N-dim)
-    kdot = project(F(lift(kappa)))                 (reduced, used for the flow fields)
+    kdot = project(F(lift(kappa)))                 (velocity in latent space coordinates, used for the flow fields)
 
-needs numpy + scipy.optimize.root (no torch).
 """
 
 import collections
@@ -102,9 +101,9 @@ def net_nonlin(net):
 def extract_connectivity(net):
     """
     (M, N_mat, N) as numpy arrays:
-        M     : (N, R) = net.m   (left modes m_r)
-        N_mat : (N, R) = net.n   (right modes n_r)
-        N     : int    = net.hidden_size
+        M     : (N, R) = net.m   (write vectors m_r)
+        N_mat : (N, R) = net.n   (read vectors n_r)
+        N     : int    = net.hidden_size (note N used for hidden state)
     """
     M = _np(net.m)
     N_mat = _np(net.n)
@@ -116,27 +115,7 @@ def extract_connectivity(net):
     return M, N_mat, N
 
 
-def input_drive(net, u=None):
-    """
-    Map an input vector u of shape (D,) to the N-dim recurrent drive  I = u @ W_in.
-    Collapses ANY input dimension D to a single (N,) vector. u=None -> zero drive.
-    """
-    N = int(net.hidden_size)
-    if u is None:     # note u is here raw input
-        return np.zeros(N)
-    W_in = _np(net.W_in)                       # (D, N)
-    u = _np(u).reshape(-1)                     # (D,)
-    if u.shape[0] != W_in.shape[0]:
-        raise ValueError(f"u has D={u.shape[0]} but W_in expects D={W_in.shape[0]}")
-    return u @ W_in                            # (N,)
-
-
 #%% gram-matrix coordinate machinery
-def gram(M):
-    """G = M.T @ M  (R x R). Gram matrix compesation for overlapping m vectors"""
-    return M.T @ M
-
-
 def gram_inv(M):
     """G^{-1} for direct usage in projection"""
     return np.linalg.inv(M.T @ M)
@@ -283,7 +262,7 @@ def find_fixed_points(
 
     net          : LowRankRNN
     I            : (N,) drive or None (zero). Use input_drive(net, u).
-    kappa_lims   : R (lo, hi) tuples for the start grid (default (-3, 3) per axis)
+    kappa_lims   : set limits for the grid (default (-3, 3) per axis)
     grid_points  : starts per axis -> grid_points**R total
     kappa_starts : (K, R) explicit starts, overrides the grid
     dedup_tol    : merge fixed points closer than this in kappa-space

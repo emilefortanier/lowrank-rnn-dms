@@ -1,25 +1,24 @@
 """
-grid_closing.py — time-boxed SEED-STATISTICS run for structured-mode DMS.
-Clone of grid_overnight.py, but each nonlinearity uses only its KNOWN-WORKING full-rank LR
-(tanh 5e-5, softplus 1e-3) at lr_scale 3, ranks 2&3 — to accumulate many seeds at the
-winning recipe. Writes into the same grid_runs/ CSVs (resume skips already-done seeds).
+grid_closing.py — collect seed statistics at the working training recipe.
 
-Self-contained: reuses ContinuousRNN / LowRankRNN (models.py), train_structured /
-eval_structured (train_eval.py) and the full-rank->SVD->low-rank recipe from
-baseline_main_structured.py. Modifies NO existing project file.
+A focused version of grid_overnight.py: instead of searching over learning rates, each
+nonlinearity uses only the full-rank learning rate that is already known to train it
+(tanh 5e-5, softplus 1e-3) at LR scale 3, for ranks 2 and 3. The aim is to check many
+seeds at the chosen set of parameters. It writes into the same grid_runs/ CSVs, and a restart resumes
+from the seeds already recorded.
 
 Grid, per seed:
-    nonlinearity  x  rank  x  lr_fullrank  x  lr_scale
-    2             x  2     x  2            x  3            = 24 low-rank runs
-    + 4 full-rank pretrains (2 nl x 2 lr_fullrank), each reused across rank x lr_scale.
+    nonlinearity  x  rank  x  full-rank LR  x  LR scale
+    2             x  2     x  1             x  1           = 4 low-rank runs
+    (built on the matching full-rank pretrains, reused across rank).
 
-Seeds are the OUTER loop; the sweep is TIME-BOXED to BUDGET_HOURS, so it runs "as many
-seeds as fit". Every finished config is flushed to grid_results.csv immediately, so a stop
-(time budget, crash, Ctrl-C) never loses completed work.
+Seeds are the outer loop and the run is time-boxed to BUDGET_HOURS, so it completes as many
+seeds as fit. Every finished run is written to grid_results.csv immediately, so a stop (time
+budget, crash, Ctrl-C) loses no completed work.
 
 Usage:
-    python grid_overnight.py            # full sweep
-    python grid_overnight.py --smoke    # tiny end-to-end check (~2 min)
+    python grid_closing.py            # full run
+    python grid_closing.py --smoke    # quick end-to-end check (~2 min)
 """
 import os, sys, csv, time, math
 from datetime import datetime
@@ -34,7 +33,7 @@ from structured.train_eval import train_structured, eval_structured
 
 SMOKE = "--smoke" in sys.argv
 
-# ── knobs ─────────────────────────────────────────────────────────────────────
+#%% settings
 BUDGET_HOURS = 8.0
 HIDDEN       = cfg.hidden_size
 D            = 1
@@ -45,9 +44,8 @@ LR_BY_NL     = {"tanh": [5e-5], "softplus": [1e-3]}  # per-nl working full-rank 
 LR_SCALES    = [3.0]
 MAX_SEEDS    = 60                         # time box is what actually stops it
 STEPS_FR     = cfg.steps_fullrank         # full-rank pretrain steps
-# GATE: only run the (expensive) low-rank sweep when the full-rank pretrain actually LEARNED
-# (train acc >= this). A chance full-rank => useless SVD seed, so skip it and move to the next
-# seed/LR. This is what lets us scan many seeds cheaply.
+# Only run the low-rank sweep when the full-rank pretrain reached this training accuracy; a
+# full-rank network that stayed at chance gives a useless SVD initialisation, so it is skipped.
 FR_MIN_ACC   = 0.80
 
 if SMOKE:                               # tiny end-to-end sanity check

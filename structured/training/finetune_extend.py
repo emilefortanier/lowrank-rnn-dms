@@ -30,7 +30,7 @@ import structured.config as cfg
 from shared.models import LowRankRNN
 from structured.train_eval import train_structured, eval_structured
 
-from structured.analysis import structured_analysis as sa
+from structured.analysis import shape_extrapolation as sa
 
 SMOKE = "--smoke" in sys.argv
 device = cfg.device

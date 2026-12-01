@@ -3,9 +3,9 @@ import torch
 
 def loss_mse(output, y, mask):
     """
-    Masked MSE loss.
+    Mean squared error between output and target, averaged over the decision window only
+    (the mask is 1 there and 0 elsewhere).
     output, y, mask: (B, T, 1)
-    Loss only over decision period
     """
     diff = (output - y) ** 2
     masked = diff * mask
@@ -14,9 +14,8 @@ def loss_mse(output, y, mask):
 
 def accuracy_old(output, y, mask):
     """
-    Old way of computing accuracy.
-    Fraction of masked timesteps where sign(output) matches sign(y), for all
-    masked timesteps in the batch.
+    Per-timestep accuracy: fraction of decision-window timesteps where the sign of the output
+    matches the sign of the target. Superseded by accuracy_dms, which votes once per trial.
     output, y, mask: (B, T, 1)
     """
     correct = ((output * y) > 0).float()
@@ -26,8 +25,8 @@ def accuracy_old(output, y, mask):
 
 def accuracy_dms(output, y, mask):
     """
-    Per-trial DMS accuracy: sign (mean readout over the decision window); fraction of trials correct.
-    Same as Dubreuil's dms.accuracy_dms (and our pairwise_accuracy).
+    Per-trial DMS accuracy: for each trial, take the sign of the mean readout over the decision
+    window and compare it with the target sign; return the fraction of trials correct.
     output, y, mask: (B, T, 1)
     """
     m   = (mask[:, :, 0] == 1).float()            # (B, T) decision window

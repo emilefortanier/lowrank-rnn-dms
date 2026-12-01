@@ -5,11 +5,10 @@ import torch
 
 def sample_levels_min_dist(n, low, high, min_dist, existing=(), rng=None, max_tries=100000):
     """
-    Sample `n` scalar levels uniformly in [low, high], each at least `min_dist` (in absolute
-    value) from every already-accepted level AND from every value in `existing` (rejection
-    sampling). This is the 1-D "random vocab of numbers" analogue of vocab_generator's min-dist
-    logic; `existing` lets you keep new draws away from a base set (e.g. extension levels away
-    from the base train set). Returns a SORTED list of python floats.
+    Sample `n` scalar levels uniformly in [low, high] by rejection sampling, keeping each at
+    least `min_dist` apart from every already-accepted level and from every value in `existing`
+    (`existing` lets new draws stay away from a base set, e.g. extension levels away from the
+    trained levels). Returns a sorted list of floats.
 
     Raises ValueError if it cannot place all `n` within max_tries (range too tight for n/min_dist).
     """
@@ -47,19 +46,15 @@ def sample_batch_dms_structured(
     noise_std_x=0.0,
 ):
     """
-    Structured DMS trial generation (input_mode == "structured").
+    Generate a batch of delay-match-to-sample trials.
 
-    D=1-specific: each stimulus is a scalar LEVEL s drawn from `levels`, written directly
-    into a single input channel (no encoding vector, no multiplication). Input is (B, T, 1).
-
-    Labels use EXACT MATCH (relational sameness is NOT thresholded here):
-        same (target +1)      iff  s1 == s2   (the identical level drawn twice)
+    Each stimulus is a scalar level s drawn from `levels`, written directly into the single
+    input channel (D=1); the input is (B, T, 1). Labels use exact match:
+        same (target +1)      iff  s1 == s2
         different (target -1) iff  s1 != s2
-    `same_threshold` (theta) is deliberately unused — graded/near-miss generalization is
-    a property to MEASURE later with a psychometric probe, not to bake into training.
 
-    Trial structure matches the other DMS samplers:
-        fixation -> stim1 -> delay -> stim2 -> decision   (variable per-trial durations)
+    Trial structure (durations vary per trial within the configured ranges):
+        fixation -> stim1 -> delay -> stim2 -> decision
 
     Returns
     -------
@@ -120,32 +115,11 @@ def sample_batch_dms_structured(
         d_begin = s2_end
         d_end = d_begin + decision_d
 
-        x[i, s1_begin:s1_end, 0] += s1[i]    # scalar level written into the single channel
-        x[i, s2_begin:s2_end, 0] += s2[i]    # currently doesn't  work for D > 1 !!!!!!
+        x[i, s1_begin:s1_end, 0] += s1[i]    # scalar level written into the single channel (D=1)
+        x[i, s2_begin:s2_end, 0] += s2[i]
 
         choice = 1.0 if labels[i].item() == 1 else -1.0
         y[i, d_begin:d_end, 0] = choice
         mask[i, d_begin:d_end, 0] = 1.0
 
     return x.to(device), y.to(device), mask.to(device), s1.tolist(), s2.tolist()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

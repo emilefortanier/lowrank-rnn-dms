@@ -1,14 +1,17 @@
 """
-Structured-input DMS entry point (input_mode == "structured").
+baseline_main_structured.py — train a single low-rank network on the structured DMS task.
 
-Mirrors baseline_main_lowrank.py but uses scalar LEVELS (D=1: the level is the input
-itself, single channel) instead of a random vocabulary. Trains on cfg.structured_train_levels()
-(= stimulus_levels minus heldout_levels), tracks generalization live on the held-out
-interpolation levels, and reports final accuracy on train / interpolation / extrapolation.
+The stimulus is one-dimensional (D=1): the scalar level is written directly into the single
+input channel. The network is trained on cfg.structured_train_levels() (the stimulus levels
+minus the held-out interpolation levels); its generalization is tracked during training on the
+held-out interpolation levels, and final accuracy is reported on the training, interpolation
+and extrapolation sets.
 
-Uses the SEPARATE train_structured/eval_structured, so the random-mode path is untouched.
-Curriculum: uses cfg.curriculum_structured if defined, else falls back to cfg.curriculum
-(so structured mode can be given its own curriculum later without touching random mode).
+With cfg.use_fullrank_init, training follows the full-rank -> SVD -> low-rank framework: a
+full-rank network is trained first, its recurrent weight is truncated to rank R by SVD to
+initialise the low-rank network, which is then trained through the delay curriculum. All
+settings come from config.py. (The networks reported in the thesis are produced by the
+seed sweeps grid_overnight.py / grid_closing.py, which apply the same recipe at scale.)
 """
 
 import os
@@ -28,10 +31,10 @@ from shared.plots import plot_learning_curves
 
 
 def main():
-    # Input mode always structured (structureed encoding). For random encoding see map (random_encoding)
+    # This entry point is for the structured task; the random-vocabulary task lives in random_encoding/.
     if cfg.input_mode != "structured":
         print(f"cfg.input_mode == {cfg.input_mode!r}; this script is for 'structured'. "
-              f"Use baseline_main_lowrank.py for random/vocab mode.")
+              f"Use the random_encoding training scripts for random/vocab mode.")
         return
 
     device = cfg.device
@@ -48,8 +51,8 @@ def main():
     print(f"[structured] heldout(interp)={val_levels} | extrapolation={extrap_levels}")
 
     _here = os.path.dirname(os.path.abspath(__file__))
-    # Checkpoints live under: trained models/structured input/{nonlinearity}/{rank R | fullrank}
-    # !note that thesis networks live under grid closing
+    # Checkpoints live under: trained models/structured input/{nonlinearity}/rank{R}.
+    # (The networks used in the thesis are produced by grid_closing.py, under grid_runs/.)
     _struct_root = os.path.join(_here, "..", "trained models", "structured input", cfg.nonlinearity)
     _lr_dir = os.path.join(_struct_root, f"rank{cfg.rank}")
     os.makedirs(_lr_dir, exist_ok=True)
